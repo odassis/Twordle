@@ -8,15 +8,16 @@ import { Globe, Lightbulb, Loader2 } from 'lucide-react';
 
 const MAX_GUESSES = 6;
 const WORD_LENGTH = 5;
-const ANIMATION_DELAY_MS = 2000; // Delay for win/loss modal to allow tile reveal animation
 
 const App: React.FC = () => {
   const [language, setLanguage] = useState<Language>(Language.SPANISH);
   const [targetData, setTargetData] = useState<WordData | null>(null);
   const [guesses, setGuesses] = useState<string[]>([]);
+  const [revealedGuesses, setRevealedGuesses] = useState<string[]>([]); // Guesses that have finished animating
   const [currentGuess, setCurrentGuess] = useState<string>('');
   const [gameStatus, setGameStatus] = useState<GameStatus>(GameStatus.PLAYING);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isRevealing, setIsRevealing] = useState<boolean>(false); // Lock input during animation
   const [hint, setHint] = useState<string | null>(null);
   const [loadingHint, setLoadingHint] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,9 @@ const App: React.FC = () => {
     setError(null);
     setGameStatus(GameStatus.PLAYING);
     setGuesses([]);
+    setRevealedGuesses([]);
     setCurrentGuess('');
+    setIsRevealing(false);
     setHint(null);
     setTargetData(null);
     
@@ -44,7 +47,7 @@ const App: React.FC = () => {
   useEffect(() => {
     initGame();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Only run once on mount, then use language changer
+  }, []); 
 
   const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newLang = e.target.value as Language;
@@ -53,34 +56,45 @@ const App: React.FC = () => {
   };
 
   const onChar = (char: string) => {
-    if (gameStatus !== GameStatus.PLAYING || loading) return;
+    if (gameStatus !== GameStatus.PLAYING || loading || isRevealing) return;
     if (currentGuess.length < WORD_LENGTH) {
       setCurrentGuess((prev) => prev + char);
     }
   };
 
   const onDelete = () => {
-    if (gameStatus !== GameStatus.PLAYING) return;
+    if (gameStatus !== GameStatus.PLAYING || isRevealing) return;
     setCurrentGuess((prev) => prev.slice(0, -1));
   };
 
   const onEnter = () => {
-    if (gameStatus !== GameStatus.PLAYING || loading) return;
+    if (gameStatus !== GameStatus.PLAYING || loading || isRevealing) return;
     if (currentGuess.length !== WORD_LENGTH) return;
     
-    // Validate guess? For MVP we skip API validation and assume valid letters.
-    // In a real app we'd validate against a dictionary.
-    
+    // Add to guesses immediately to trigger Grid animation
     const newGuesses = [...guesses, currentGuess];
     setGuesses(newGuesses);
     setCurrentGuess('');
+    setIsRevealing(true);
 
-    if (currentGuess === targetData?.word) {
-      // Delay status change to let animations finish
-      setTimeout(() => setGameStatus(GameStatus.WON), ANIMATION_DELAY_MS);
-    } else if (newGuesses.length >= MAX_GUESSES) {
-      setTimeout(() => setGameStatus(GameStatus.LOST), ANIMATION_DELAY_MS);
-    }
+    // Calculate total animation time
+    // 5 letters * 300ms staggering + 500ms for the last flip to finish = ~2000ms
+    const REVEAL_DURATION = (WORD_LENGTH * 300) + 500;
+
+    setTimeout(() => {
+      // After animation: Update revealed guesses (updates Keyboard) and check win/loss
+      setRevealedGuesses(newGuesses);
+      
+      if (currentGuess === targetData?.word) {
+        setGameStatus(GameStatus.WON);
+        setIsRevealing(false);
+      } else if (newGuesses.length >= MAX_GUESSES) {
+        setGameStatus(GameStatus.LOST);
+        setIsRevealing(false);
+      } else {
+        setIsRevealing(false); // Unlock input for next turn
+      }
+    }, REVEAL_DURATION);
   };
 
   const handleGetHint = async () => {
@@ -97,7 +111,7 @@ const App: React.FC = () => {
   // Keyboard listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (gameStatus !== GameStatus.PLAYING) return;
+      if (gameStatus !== GameStatus.PLAYING || isRevealing) return;
       const key = e.key.toUpperCase();
       
       if (key === 'ENTER') onEnter();
@@ -107,7 +121,7 @@ const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentGuess, gameStatus, loading, guesses, targetData]); // Dependencies for closure freshness
+  }, [currentGuess, gameStatus, loading, guesses, targetData, isRevealing]);
 
   return (
     <div className="flex flex-col items-center justify-start h-full w-full max-w-2xl mx-auto p-4 relative">
@@ -123,7 +137,7 @@ const App: React.FC = () => {
             value={language}
             onChange={handleLanguageChange}
             className="bg-gray-800 text-white text-sm border border-gray-600 rounded px-2 py-1 outline-none focus:border-blue-500"
-            disabled={loading}
+            disabled={loading || isRevealing}
           >
             {Object.values(Language).map((lang) => (
               <option key={lang} value={lang}>{lang}</option>
@@ -167,7 +181,7 @@ const App: React.FC = () => {
               ) : (
                 <button 
                   onClick={handleGetHint}
-                  disabled={loadingHint || gameStatus !== GameStatus.PLAYING}
+                  disabled={loadingHint || gameStatus !== GameStatus.PLAYING || isRevealing}
                   className="flex items-center gap-2 text-yellow-500 hover:text-yellow-400 transition-colors text-sm disabled:opacity-50"
                 >
                   {loadingHint ? <Loader2 className="animate-spin" size={16} /> : <Lightbulb size={16} />}
@@ -180,7 +194,7 @@ const App: React.FC = () => {
               onChar={onChar}
               onDelete={onDelete}
               onEnter={onEnter}
-              guesses={guesses}
+              guesses={revealedGuesses} // Pass revealed guesses so keyboard doesn't spoil the animation
               targetWord={targetData?.word || ''}
             />
           </>

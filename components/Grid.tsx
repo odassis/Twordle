@@ -16,47 +16,49 @@ interface CellProps {
 }
 
 const Cell: React.FC<CellProps> = ({ letter, status, reveal, index = 0 }) => {
-  // Base styles for layout and text
-  const baseClasses = "w-12 h-12 sm:w-14 sm:h-14 border-2 flex items-center justify-center text-2xl font-bold uppercase select-none rounded transition-all ease-in-out";
+  // Container with perspective for 3D effect
+  const baseClasses = "w-12 h-12 sm:w-14 sm:h-14 relative [perspective:1000px]";
+
+  // FRONT FACE: Typing/Input State
+  // Border is gray-700 (empty) or gray-400 (filled)
+  const frontBorder = letter ? "border-gray-400" : "border-gray-700";
+  const frontClasses = `absolute inset-0 w-full h-full border-2 ${frontBorder} bg-transparent flex items-center justify-center text-2xl font-bold uppercase select-none text-white [backface-visibility:hidden]`;
+
+  // BACK FACE: Result State
+  // Colors based on status
+  let backBg = "bg-gray-700";
+  let backBorder = "border-gray-700";
   
-  let borderColor = "border-gray-700";
-  let bgColor = "bg-transparent";
-  
-  // Determine styling based on status and reveal state
-  if (reveal) {
-    if (status === 'correct') {
-      borderColor = "border-green-600";
-      bgColor = "bg-green-600";
-    } else if (status === 'present') {
-      borderColor = "border-yellow-600";
-      bgColor = "bg-yellow-600";
-    } else if (status === 'absent') {
-      borderColor = "border-gray-700";
-      bgColor = "bg-gray-700";
-    }
-  } else {
-    // Styling for current row (typing)
-    if (letter) {
-      borderColor = "border-gray-400"; // Highlight border when filled
-      bgColor = "bg-transparent";
-    } else {
-      borderColor = "border-gray-700"; // Default empty border
-      bgColor = "bg-transparent";
-    }
+  if (status === 'correct') {
+    backBg = "bg-green-600";
+    backBorder = "border-green-600";
+  } else if (status === 'present') {
+    backBg = "bg-yellow-600";
+    backBorder = "border-yellow-600";
   }
 
-  // Animation configuration
-  // Stagger the animation based on index when revealing
+  // Back face is pre-rotated 180deg so it appears upright when the container flips
+  const backClasses = `absolute inset-0 w-full h-full border-2 ${backBorder} ${backBg} flex items-center justify-center text-2xl font-bold uppercase select-none text-white [backface-visibility:hidden] [transform:rotateX(180deg)]`;
+
+  // Animation delay: Stagger the flip based on the letter index
   const transitionDelay = reveal ? `${index * 300}ms` : '0ms';
-  // Use a slower duration for the reveal effect, faster for typing
-  const durationClass = reveal ? 'duration-500' : 'duration-100';
 
   return (
-    <div 
-      className={`${baseClasses} ${borderColor} ${bgColor} ${durationClass} text-white`}
-      style={{ transitionDelay }}
-    >
-      {letter}
+    <div className={baseClasses}>
+      <div 
+        className={`w-full h-full transition-transform duration-500 [transform-style:preserve-3d] ${reveal ? '[transform:rotateX(180deg)]' : ''}`}
+        style={{ transitionDelay }}
+      >
+        {/* Front Face */}
+        <div className={frontClasses}>
+          {letter}
+        </div>
+        
+        {/* Back Face */}
+        <div className={backClasses}>
+          {letter}
+        </div>
+      </div>
     </div>
   );
 };
