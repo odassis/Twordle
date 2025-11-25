@@ -1,0 +1,5 @@
+{
+  "name": "Polyglot Wordle",
+  "description": "A language learning Wordle-style game where you guess words in different languages and receive AI-powered hints and definitions.",
+  "requestFramePermissions": []
+}
